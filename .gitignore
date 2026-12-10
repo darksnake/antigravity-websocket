@@ -1,0 +1,19 @@
+# Maven
+target/
+*.jar
+*.war
+*.ear
+*.log
+
+# Angular (src/main/webapp)
+src/main/webapp/node_modules/
+src/main/webapp/dist/
+src/main/webapp/.angular/
+src/main/webapp/out-tsc/
+
+# IDEs & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

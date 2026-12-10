@@ -1,0 +1,15 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: antigravity-websocket
+
+app:
+  notification:
+    # Publish current server time to /topic/notification every 5 minutes (300,000 ms)
+    interval-ms: 300000
+
+logging:
+  level:
+    com.example.antigravity: INFO
