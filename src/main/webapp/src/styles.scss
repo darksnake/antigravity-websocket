@@ -16,3 +16,25 @@ html, body {
   border-left: 5px solid #fbbf24;
   font-weight: 500;
 }
+
+.notification-success-snackbar {
+  --mdc-snackbar-container-color: #047857;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+  --mat-snack-bar-button-color: #a7f3d0;
+}
+
+.notification-success-snackbar .mdc-snackbar__surface {
+  border-left: 5px solid #34d399;
+  font-weight: 500;
+}
+
+.notification-error-snackbar {
+  --mdc-snackbar-container-color: #b91c1c;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+  --mat-snack-bar-button-color: #fecaca;
+}
+
+.notification-error-snackbar .mdc-snackbar__surface {
+  border-left: 5px solid #f87171;
+  font-weight: 500;
+}

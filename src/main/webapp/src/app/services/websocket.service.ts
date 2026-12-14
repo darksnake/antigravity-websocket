@@ -15,6 +15,12 @@ interface PendingRpc {
   timeoutHandle: ReturnType<typeof setTimeout>;
 }
 
+interface PendingBooleanReply {
+  resolve: (result: boolean) => void;
+  reject: (reason: Error) => void;
+  timeoutHandle: ReturnType<typeof setTimeout>;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -24,14 +30,17 @@ export class WebSocketService implements OnDestroy {
   private client: Client | null = null;
   private subscriptions: StompSubscription[] = [];
   private readonly pendingRpcCalls = new Map<string, PendingRpc>();
+  private readonly pendingResetStatistics: PendingBooleanReply[] = [];
 
   private readonly connectionStateSubject = new BehaviorSubject<ConnectionState>('disconnected');
   private readonly topicMessagesSubject = new Subject<TopicMessage>();
   private readonly notificationsSubject = new Subject<NotificationMessage>();
+  private readonly stompErrorsSubject = new Subject<string>();
 
   readonly connectionState$: Observable<ConnectionState> = this.connectionStateSubject.asObservable();
   readonly topicMessages$: Observable<TopicMessage> = this.topicMessagesSubject.asObservable();
   readonly notifications$: Observable<NotificationMessage> = this.notificationsSubject.asObservable();
+  readonly stompErrors$: Observable<string> = this.stompErrorsSubject.asObservable();
 
   constructor(private readonly ngZone: NgZone) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -41,7 +50,10 @@ export class WebSocketService implements OnDestroy {
         : `${protocol}//${window.location.host}/ws`;
   }
 
-  connect(): void {
+  connect(token: string): void {
+    if (!token) {
+      throw new Error('JWT token is required to connect to WebSocket');
+    }
     if (this.client?.active) {
       return;
     }
@@ -50,6 +62,9 @@ export class WebSocketService implements OnDestroy {
 
     this.client = new Client({
       brokerURL: this.brokerUrl,
+      connectHeaders: {
+        Authorization: `Bearer ${token}`
+      },
       reconnectDelay: 5000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
@@ -77,7 +92,9 @@ export class WebSocketService implements OnDestroy {
       },
       onStompError: (frame) => {
         this.ngZone.run(() => {
-          console.error('STOMP error:', frame.headers['message'], frame.body);
+          const message = frame.headers['message'] || frame.body || 'STOMP authorization or protocol error';
+          console.error('STOMP error:', message, frame.body);
+          this.stompErrorsSubject.next(message);
         });
       }
     });
@@ -101,6 +118,14 @@ export class WebSocketService implements OnDestroy {
     this.client!.publish({
       destination: '/app/messages',
       body: JSON.stringify(payload)
+    });
+  }
+
+  pushNotification(title: string, message: string): void {
+    this.ensureConnected();
+    this.client!.publish({
+      destination: '/app/notification',
+      body: JSON.stringify({ title, message })
     });
   }
 
@@ -134,6 +159,31 @@ export class WebSocketService implements OnDestroy {
     });
   }
 
+  resetStatistics(timeoutMs = 10000): Promise<boolean> {
+    this.ensureConnected();
+
+    return new Promise<boolean>((resolve, reject) => {
+      const pending: PendingBooleanReply = {
+        resolve,
+        reject,
+        timeoutHandle: setTimeout(() => {
+          const index = this.pendingResetStatistics.indexOf(pending);
+          if (index !== -1) {
+            this.pendingResetStatistics.splice(index, 1);
+          }
+          reject(new Error(`Reset statistics timed out after ${timeoutMs} ms`));
+        }, timeoutMs)
+      };
+
+      this.pendingResetStatistics.push(pending);
+
+      this.client!.publish({
+        destination: '/app/instance/resetStatistics',
+        body: ''
+      });
+    });
+  }
+
   ngOnDestroy(): void {
     this.disconnect();
   }
@@ -145,28 +195,52 @@ export class WebSocketService implements OnDestroy {
     }
 
     // 1. Broadcast chat/messages topic
-    this.subscriptions.push(
-      this.client.subscribe('/topic/messages', (frame: IMessage) => {
-        const message = JSON.parse(frame.body) as TopicMessage;
-        this.ngZone.run(() => this.topicMessagesSubject.next(message));
-      })
+    this.subscribeChannel<TopicMessage>('/topic/messages', (message) =>
+      this.topicMessagesSubject.next(message)
     );
 
     // 2. Scheduled 5-minute current-time alert notifications topic
-    this.subscriptions.push(
-      this.client.subscribe('/topic/notification', (frame: IMessage) => {
-        const notification = JSON.parse(frame.body) as NotificationMessage;
-        this.ngZone.run(() => this.notificationsSubject.next(notification));
-      })
+    this.subscribeChannel<NotificationMessage>('/topic/notification', (notification) =>
+      this.notificationsSubject.next(notification)
     );
 
     // 3. Per-session JSON-RPC reply queue
+    this.subscribeChannel('/user/queue/rpc-reply', (response) =>
+      this.handleRpcReply(response)
+    );
+
+    // 4. Per-session boolean reply queue for /app/instance/resetStatistics
+    this.subscribeChannel<boolean>(
+      '/user/queue/instance/resetStatistics',
+      (result) => this.handleResetStatisticsReply(result),
+      (body) => Boolean(JSON.parse(body))
+    );
+  }
+
+  private subscribeChannel<T = RpcResponse>(
+    destination: string,
+    handler: (response: T) => void,
+    parser: (body: string) => T = (body) => JSON.parse(body) as T
+  ): void {
+    if (!this.client) {
+      return;
+    }
+
     this.subscriptions.push(
-      this.client.subscribe('/user/queue/rpc-reply', (frame: IMessage) => {
-        const response = JSON.parse(frame.body) as RpcResponse;
-        this.ngZone.run(() => this.handleRpcReply(response));
+      this.client.subscribe(destination, (frame: IMessage) => {
+        const response = parser(frame.body);
+        this.ngZone.run(() => handler(response));
       })
     );
+  }
+
+  private handleResetStatisticsReply(result: boolean): void {
+    const pending = this.pendingResetStatistics.shift();
+    if (!pending) {
+      return;
+    }
+    clearTimeout(pending.timeoutHandle);
+    pending.resolve(result);
   }
 
   private handleRpcReply(response: RpcResponse): void {
@@ -195,6 +269,11 @@ export class WebSocketService implements OnDestroy {
       clearTimeout(pending.timeoutHandle);
       pending.reject(new Error(reason));
       this.pendingRpcCalls.delete(id);
+    }
+    while (this.pendingResetStatistics.length > 0) {
+      const pending = this.pendingResetStatistics.shift()!;
+      clearTimeout(pending.timeoutHandle);
+      pending.reject(new Error(reason));
     }
   }
 

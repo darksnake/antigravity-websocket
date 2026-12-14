@@ -9,6 +9,11 @@ app:
   notification:
     # Publish current server time to /topic/notification every 5 minutes (300,000 ms)
     interval-ms: 300000
+  users:
+    file: classpath:users.properties
+  jwt:
+    secret: ${JWT_SECRET:antigravity-spring-boot-4-websocket-jwt-signing-secret-key-2026!}
+    expiration-ms: 3600000
 
 logging:
   level:

@@ -41,6 +41,35 @@
   background: rgba(255, 255, 255, 0.16);
 }
 
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.16);
+
+  &.role-admin {
+    background: rgba(251, 191, 36, 0.25);
+  }
+}
+
+.user-pill-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.role-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
 .status-dot {
   width: 8px;
   height: 8px;
@@ -61,7 +90,8 @@
   background: #ef4444;
 }
 
-.connect-btn {
+.connect-btn,
+.toolbar-action-btn {
   --mdc-outlined-button-label-text-color: #ffffff;
   --mdc-outlined-button-outline-color: rgba(255, 255, 255, 0.5);
 }
@@ -87,6 +117,40 @@
   border-left: 6px solid #d97706;
   color: #78350f;
   box-shadow: 0 4px 14px rgba(217, 119, 6, 0.14);
+
+  &.alert-success {
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    border-color: #10b981;
+    border-left-color: #059669;
+    color: #064e3b;
+    box-shadow: 0 4px 14px rgba(5, 150, 105, 0.14);
+
+    .alert-icon {
+      color: #059669;
+    }
+
+    .alert-source-chip {
+      background: #a7f3d0;
+      color: #065f46;
+    }
+  }
+
+  &.alert-error {
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    border-color: #ef4444;
+    border-left-color: #dc2626;
+    color: #7f1d1d;
+    box-shadow: 0 4px 14px rgba(220, 38, 38, 0.14);
+
+    .alert-icon {
+      color: #dc2626;
+    }
+
+    .alert-source-chip {
+      background: #fecaca;
+      color: #991b1b;
+    }
+  }
 }
 
 .alert-banner-left {
@@ -345,4 +409,119 @@ code {
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 0.86em;
+}
+
+.login-wrapper {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 460px;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 8px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-submit-btn {
+  height: 44px;
+  font-size: 0.95rem;
+}
+
+.login-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.88rem;
+}
+
+.demo-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.demo-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.demo-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.role-summary {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.permission-chip {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+  background: #e2e8f0;
+  color: #334155;
+
+  &.perm-admin {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+}
+
+.push-notification-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.notif-title-field {
+  flex: 0 0 210px;
+}
+
+.notif-message-field {
+  flex: 1 1 280px;
+}
+
+.push-notif-btn {
+  height: 56px;
+}
+
+.readonly-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 0.88rem;
 }

@@ -1,270 +1,465 @@
 <mat-toolbar color="primary" class="app-toolbar">
   <mat-icon class="toolbar-icon">hub</mat-icon>
-  <span class="toolbar-title">Antigravity WebSocket &amp; RPC Demo</span>
-  <span class="toolbar-subtitle">Java 21 &bull; Spring Boot 4.0.5 &bull; Angular Material</span>
+  <span class="toolbar-title">Antigravity WebSocket &amp; RPC</span>
+  <span class="toolbar-subtitle">Java 21 &bull; Spring Boot 4.0.5 &bull; JWT Auth</span>
 
   <span class="spacer"></span>
 
-  <span
-    class="status-pill"
-    [class.status-connected]="connectionState() === 'connected'"
-    [class.status-connecting]="connectionState() === 'connecting'"
-    [class.status-disconnected]="connectionState() === 'disconnected'"
-    [matTooltip]="'Endpoint: ' + wsService.brokerUrl"
-  >
-    <span class="status-dot"></span>
-    {{ connectionState() | uppercase }}
-  </span>
+  @if (authService.isAuthenticated()) {
+    <span
+      class="user-pill"
+      [class.role-admin]="authService.isAdmin()"
+      [matTooltip]="'Signed in via JWT as ' + authService.username() + ' (' + authService.role() + ')'"
+    >
+      <mat-icon class="user-pill-icon">{{ authService.isAdmin() ? 'admin_panel_settings' : 'person' }}</mat-icon>
+      {{ authService.username() }}
+      <span class="role-badge">{{ authService.role() | uppercase }}</span>
+    </span>
 
-  <button
-    mat-stroked-button
-    class="connect-btn"
-    (click)="toggleConnection()"
-  >
-    <mat-icon>{{ connectionState() === 'disconnected' ? 'link' : 'link_off' }}</mat-icon>
-    {{ connectionState() === 'disconnected' ? 'Connect' : 'Disconnect' }}
-  </button>
+    <span
+      class="status-pill"
+      [class.status-connected]="connectionState() === 'connected'"
+      [class.status-connecting]="connectionState() === 'connecting'"
+      [class.status-disconnected]="connectionState() === 'disconnected'"
+      [matTooltip]="'Endpoint: ' + wsService.brokerUrl"
+    >
+      <span class="status-dot"></span>
+      {{ connectionState() | uppercase }}
+    </span>
 
-  <button
-    mat-icon-button
-    aria-label="Notification alerts"
-    [matBadge]="unreadAlerts()"
-    [matBadgeHidden]="unreadAlerts() === 0"
-    matBadgeColor="warn"
-    matTooltip="Clear unread notification badge"
-    (click)="markAlertsRead()"
-  >
-    <mat-icon>notifications_active</mat-icon>
-  </button>
+    <button
+      mat-stroked-button
+      class="toolbar-action-btn"
+      [disabled]="connectionState() !== 'connected' || resetStatsBusy() || !authService.isAdmin()"
+      [matTooltip]="authService.isAdmin() ? 'Send WebSocket request to /app/instance/resetStatistics' : 'Admin role required to reset statistics'"
+      (click)="resetStatistics()"
+    >
+      @if (resetStatsBusy()) {
+        <mat-spinner diameter="16" class="inline-spinner"></mat-spinner>
+      } @else {
+        <mat-icon>restart_alt</mat-icon>
+      }
+      Reset Statistics
+    </button>
+
+    <button
+      mat-stroked-button
+      class="connect-btn"
+      (click)="toggleConnection()"
+    >
+      <mat-icon>{{ connectionState() === 'disconnected' ? 'link' : 'link_off' }}</mat-icon>
+      {{ connectionState() === 'disconnected' ? 'Connect' : 'Disconnect' }}
+    </button>
+
+    <button
+      mat-icon-button
+      aria-label="Notification alerts"
+      [matBadge]="unreadAlerts()"
+      [matBadgeHidden]="unreadAlerts() === 0"
+      matBadgeColor="warn"
+      matTooltip="Clear unread notification badge"
+      (click)="markAlertsRead()"
+    >
+      <mat-icon>notifications_active</mat-icon>
+    </button>
+
+    <button
+      mat-icon-button
+      aria-label="Sign out"
+      matTooltip="Sign out"
+      (click)="logout()"
+    >
+      <mat-icon>logout</mat-icon>
+    </button>
+  }
 </mat-toolbar>
 
-<main class="page-container">
-  <!-- Active Alert Banner for /topic/notification -->
-  @if (activeAlert(); as alert) {
-    <section class="alert-banner" role="alert" aria-live="assertive">
-      <div class="alert-banner-left">
-        <mat-icon class="alert-icon">warning_amber</mat-icon>
-        <div>
-          <div class="alert-title">
-            {{ alert.title }}
-            <span class="alert-source-chip">{{ alert.source }}</span>
-          </div>
-          <div class="alert-message">{{ alert.message }}</div>
-        </div>
-      </div>
-      <button mat-icon-button aria-label="Dismiss alert" (click)="dismissAlertBanner()">
-        <mat-icon>close</mat-icon>
-      </button>
-    </section>
-  }
-
-  <!-- Main Two-Column Grid: Topic Pub/Sub + WebSocket RPC -->
-  <div class="dashboard-grid">
-    <!-- Left Card: /topic/messages Pub/Sub -->
-    <mat-card appearance="outlined" class="panel-card">
+@if (!authService.isAuthenticated()) {
+  <!-- JWT Login Screen -->
+  <main class="login-wrapper">
+    <mat-card appearance="outlined" class="login-card">
       <mat-card-header>
-        <mat-icon mat-card-avatar class="card-avatar topic-avatar">forum</mat-icon>
-        <mat-card-title>Topic Channel Messaging</mat-card-title>
-        <mat-card-subtitle>Publish to <code>/app/messages</code> &rarr; Broadcast on <code>/topic/messages</code></mat-card-subtitle>
+        <mat-icon mat-card-avatar class="card-avatar rpc-avatar">lock</mat-icon>
+        <mat-card-title>Sign In with JWT Authentication</mat-card-title>
+        <mat-card-subtitle>Users &amp; roles are loaded from <code>users.properties</code></mat-card-subtitle>
       </mat-card-header>
 
       <mat-card-content class="card-body">
-        <div class="form-row">
-          <mat-form-field appearance="outline" class="sender-field">
-            <mat-label>Sender</mat-label>
-            <input matInput [(ngModel)]="senderName" placeholder="Your name" />
-          </mat-form-field>
+        @if (loginError(); as err) {
+          <div class="login-error" role="alert">
+            <mat-icon>error_outline</mat-icon>
+            <span>{{ err }}</span>
+          </div>
+        }
 
-          <mat-form-field appearance="outline" class="message-field">
-            <mat-label>Message</mat-label>
+        <form class="login-form" (ngSubmit)="login()">
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Username</mat-label>
             <input
               matInput
-              [(ngModel)]="messageText"
-              placeholder="Type a message to broadcast..."
-              (keyup.enter)="sendTopicMessage()"
+              name="username"
+              [(ngModel)]="loginUsername"
+              placeholder="admin or user"
+              autocomplete="username"
+              required
             />
+            <mat-icon matPrefix>person</mat-icon>
           </mat-form-field>
-        </div>
 
-        <div class="actions-row">
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Password</mat-label>
+            <input
+              matInput
+              name="password"
+              [type]="hidePassword ? 'password' : 'text'"
+              [(ngModel)]="loginPassword"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            />
+            <mat-icon matPrefix>key</mat-icon>
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              (click)="hidePassword = !hidePassword"
+              [attr.aria-label]="hidePassword ? 'Show password' : 'Hide password'"
+            >
+              <mat-icon>{{ hidePassword ? 'visibility' : 'visibility_off' }}</mat-icon>
+            </button>
+          </mat-form-field>
+
           <button
             mat-flat-button
             color="primary"
-            [disabled]="connectionState() !== 'connected' || !messageText.trim()"
-            (click)="sendTopicMessage()"
+            type="submit"
+            class="full-width login-submit-btn"
+            [disabled]="loginBusy() || !loginUsername.trim() || !loginPassword"
           >
-            <mat-icon>send</mat-icon>
-            Send to /topic/messages
+            @if (loginBusy()) {
+              <mat-spinner diameter="18" class="inline-spinner"></mat-spinner>
+            } @else {
+              <mat-icon>login</mat-icon>
+            }
+            Sign In &amp; Connect WebSocket
           </button>
-
-          <button
-            mat-button
-            [disabled]="topicMessages().length === 0"
-            (click)="clearTopicMessages()"
-          >
-            Clear
-          </button>
-        </div>
+        </form>
 
         <mat-divider class="section-divider"></mat-divider>
 
-        <div class="feed-container">
-          @if (topicMessages().length === 0) {
-            <div class="empty-state">
-              <mat-icon>chat_bubble_outline</mat-icon>
-              <span>No messages on <code>/topic/messages</code> yet. Send one above or open a second browser tab!</span>
-            </div>
-          } @else {
-            @for (msg of topicMessages(); track msg.id ?? $index) {
-              <div class="message-item">
-                <div class="message-meta">
-                  <strong>{{ msg.sender }}</strong>
-                  <span class="timestamp">{{ msg.timestamp | date: 'mediumTime' }}</span>
-                </div>
-                <div class="message-content">{{ msg.content }}</div>
-              </div>
-            }
-          }
+        <div class="demo-accounts">
+          <div class="demo-title">Configured Accounts (<code>users.properties</code>)</div>
+          <div class="demo-buttons">
+            <button mat-stroked-button type="button" (click)="fillCredentials('admin', 'admin')">
+              <mat-icon>admin_panel_settings</mat-icon>
+              Fill admin / admin
+            </button>
+            <button mat-stroked-button type="button" (click)="fillCredentials('user', 'user')">
+              <mat-icon>person</mat-icon>
+              Fill user / user
+            </button>
+          </div>
+          <ul class="role-summary">
+            <li><strong>admin</strong>: can read &amp; push notifications, execute all RPC procedures, and reset statistics.</li>
+            <li><strong>user</strong>: can read (not push) notifications and execute only RPC method <code>echo</code>.</li>
+          </ul>
         </div>
       </mat-card-content>
     </mat-card>
+  </main>
+} @else {
+  <main class="page-container">
+    <!-- Active Alert Banner for /topic/notification and Reset Statistics alerts -->
+    @if (activeAlert(); as alert) {
+      <section
+        class="alert-banner"
+        [class.alert-success]="alert.severity === 'success'"
+        [class.alert-error]="alert.severity === 'error'"
+        role="alert"
+        aria-live="assertive"
+      >
+        <div class="alert-banner-left">
+          <mat-icon class="alert-icon">
+            {{ alert.severity === 'success' ? 'check_circle' : alert.severity === 'error' ? 'error' : 'warning_amber' }}
+          </mat-icon>
+          <div>
+            <div class="alert-title">
+              {{ alert.title }}
+              <span class="alert-source-chip">{{ alert.source }}</span>
+            </div>
+            <div class="alert-message">{{ alert.message }}</div>
+          </div>
+        </div>
+        <button mat-icon-button aria-label="Dismiss alert" (click)="dismissAlertBanner()">
+          <mat-icon>close</mat-icon>
+        </button>
+      </section>
+    }
 
-    <!-- Right Card: WebSocket JSON-RPC 2.0 -->
-    <mat-card appearance="outlined" class="panel-card">
+    <!-- Main Two-Column Grid: Topic Pub/Sub + WebSocket RPC -->
+    <div class="dashboard-grid">
+      <!-- Left Card: /topic/messages Pub/Sub -->
+      <mat-card appearance="outlined" class="panel-card">
+        <mat-card-header>
+          <mat-icon mat-card-avatar class="card-avatar topic-avatar">forum</mat-icon>
+          <mat-card-title>Topic Channel Messaging</mat-card-title>
+          <mat-card-subtitle>Publish to <code>/app/messages</code> &rarr; Broadcast on <code>/topic/messages</code></mat-card-subtitle>
+        </mat-card-header>
+
+        <mat-card-content class="card-body">
+          <div class="form-row">
+            <mat-form-field appearance="outline" class="sender-field">
+              <mat-label>Sender</mat-label>
+              <input matInput [(ngModel)]="senderName" placeholder="Your name" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline" class="message-field">
+              <mat-label>Message</mat-label>
+              <input
+                matInput
+                [(ngModel)]="messageText"
+                placeholder="Type a message to broadcast..."
+                (keyup.enter)="sendTopicMessage()"
+              />
+            </mat-form-field>
+          </div>
+
+          <div class="actions-row">
+            <button
+              mat-flat-button
+              color="primary"
+              [disabled]="connectionState() !== 'connected' || !messageText.trim()"
+              (click)="sendTopicMessage()"
+            >
+              <mat-icon>send</mat-icon>
+              Send to /topic/messages
+            </button>
+
+            <button
+              mat-button
+              [disabled]="topicMessages().length === 0"
+              (click)="clearTopicMessages()"
+            >
+              Clear
+            </button>
+          </div>
+
+          <mat-divider class="section-divider"></mat-divider>
+
+          <div class="feed-container">
+            @if (topicMessages().length === 0) {
+              <div class="empty-state">
+                <mat-icon>chat_bubble_outline</mat-icon>
+                <span>No messages on <code>/topic/messages</code> yet. Send one above or open a second browser tab!</span>
+              </div>
+            } @else {
+              @for (msg of topicMessages(); track msg.id ?? $index) {
+                <div class="message-item">
+                  <div class="message-meta">
+                    <strong>{{ msg.sender }}</strong>
+                    <span class="timestamp">{{ msg.timestamp | date: 'mediumTime' }}</span>
+                  </div>
+                  <div class="message-content">{{ msg.content }}</div>
+                </div>
+              }
+            }
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      <!-- Right Card: WebSocket JSON-RPC 2.0 -->
+      <mat-card appearance="outlined" class="panel-card">
+        <mat-card-header>
+          <mat-icon mat-card-avatar class="card-avatar rpc-avatar">terminal</mat-icon>
+          <mat-card-title>
+            WebSocket JSON-RPC 2.0
+            <span class="permission-chip" [class.perm-admin]="authService.isAdmin()">
+              {{ authService.isAdmin() ? 'All procedures (admin)' : 'echo only (user)' }}
+            </span>
+          </mat-card-title>
+          <mat-card-subtitle>Request <code>/app/rpc</code> &harr; Reply <code>/user/queue/rpc-reply</code></mat-card-subtitle>
+        </mat-card-header>
+
+        <mat-card-content class="card-body">
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>RPC Method</mat-label>
+            <mat-select [(ngModel)]="selectedRpcMethod">
+              <mat-option value="echo">echo &mdash; Transform &amp; echo string (admin &amp; user)</mat-option>
+              <mat-option value="getServerTime">
+                getServerTime &mdash; Server time &amp; uptime {{ authService.isAdmin() ? '' : '(admin only)' }}
+              </mat-option>
+              <mat-option value="calculate">
+                calculate &mdash; Remote arithmetic {{ authService.isAdmin() ? '' : '(admin only)' }}
+              </mat-option>
+              <mat-option value="getStats">
+                getStats &mdash; Java 21 / Spring Boot 4.0.5 stats {{ authService.isAdmin() ? '' : '(admin only)' }}
+              </mat-option>
+              <mat-option value="triggerNotification">
+                triggerNotification &mdash; Push time alert to /topic/notification {{ authService.isAdmin() ? '' : '(admin only)' }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          @if (selectedRpcMethod === 'calculate') {
+            <div class="rpc-params-grid">
+              <mat-form-field appearance="outline">
+                <mat-label>a</mat-label>
+                <input matInput type="number" [(ngModel)]="calcA" />
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Operation</mat-label>
+                <mat-select [(ngModel)]="calcOperation">
+                  <mat-option value="add">add (+)</mat-option>
+                  <mat-option value="subtract">subtract (&minus;)</mat-option>
+                  <mat-option value="multiply">multiply (&times;)</mat-option>
+                  <mat-option value="divide">divide (&divide;)</mat-option>
+                </mat-select>
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>b</mat-label>
+                <input matInput type="number" [(ngModel)]="calcB" />
+              </mat-form-field>
+            </div>
+          }
+
+          @if (selectedRpcMethod === 'echo') {
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Text parameter</mat-label>
+              <input matInput [(ngModel)]="echoText" placeholder="Enter text to echo" />
+            </mat-form-field>
+          }
+
+          <div class="actions-row">
+            <button
+              mat-flat-button
+              color="primary"
+              [disabled]="connectionState() !== 'connected' || rpcBusy()"
+              (click)="invokeRpc()"
+            >
+              @if (rpcBusy()) {
+                <mat-spinner diameter="18" class="inline-spinner"></mat-spinner>
+              } @else {
+                <mat-icon>play_arrow</mat-icon>
+              }
+              Invoke RPC
+            </button>
+          </div>
+
+          <mat-divider class="section-divider"></mat-divider>
+
+          <div class="feed-container">
+            @if (rpcLogs().length === 0) {
+              <div class="empty-state">
+                <mat-icon>code</mat-icon>
+                <span>Invoke an RPC method to inspect correlated request/response payloads, role enforcement, and latency.</span>
+              </div>
+            } @else {
+              @for (entry of rpcLogs(); track entry.id + '-' + $index) {
+                <div class="rpc-entry" [class.rpc-error]="entry.errorMessage || entry.response?.error">
+                  <div class="rpc-entry-header">
+                    <strong>{{ entry.method }}()</strong>
+                    <span class="rpc-meta">
+                      {{ entry.durationMs }} ms &bull; {{ entry.timestamp }}
+                    </span>
+                  </div>
+                  <pre class="json-block">{{ entry.errorMessage ? entry.errorMessage : formatJson(entry.response) }}</pre>
+                </div>
+              }
+            }
+          </div>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    <!-- Bottom Full-Width Card: Scheduled & Admin-Pushed /topic/notification History -->
+    <mat-card appearance="outlined" class="panel-card notifications-card">
       <mat-card-header>
-        <mat-icon mat-card-avatar class="card-avatar rpc-avatar">terminal</mat-icon>
-        <mat-card-title>WebSocket JSON-RPC 2.0</mat-card-title>
-        <mat-card-subtitle>Request <code>/app/rpc</code> &harr; Reply <code>/user/queue/rpc-reply</code></mat-card-subtitle>
+        <mat-icon mat-card-avatar class="card-avatar alert-avatar">schedule_send</mat-icon>
+        <mat-card-title>
+          Alert Notifications (<code>/topic/notification</code>)
+          <span class="permission-chip" [class.perm-admin]="authService.isAdmin()">
+            {{ authService.isAdmin() ? 'Read &amp; Push (admin)' : 'Read-Only (user)' }}
+          </span>
+        </mat-card-title>
+        <mat-card-subtitle>
+          Backend publishes the current server time every <strong>5 minutes</strong> via <code>&#64;Scheduled</code>. Only <strong>admin</strong> can push notifications.
+        </mat-card-subtitle>
+        <span class="spacer"></span>
+        @if (authService.isAdmin()) {
+          <button
+            mat-stroked-button
+            color="primary"
+            [disabled]="connectionState() !== 'connected' || rpcBusy()"
+            (click)="invokeRpc('triggerNotification')"
+          >
+            <mat-icon>notifications_active</mat-icon>
+            Trigger Time Alert Now (via RPC)
+          </button>
+        }
       </mat-card-header>
 
       <mat-card-content class="card-body">
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>RPC Method</mat-label>
-          <mat-select [(ngModel)]="selectedRpcMethod">
-            <mat-option value="getServerTime">getServerTime &mdash; Server time &amp; uptime</mat-option>
-            <mat-option value="calculate">calculate &mdash; Remote arithmetic (with error demo)</mat-option>
-            <mat-option value="echo">echo &mdash; Transform &amp; echo string</mat-option>
-            <mat-option value="getStats">getStats &mdash; Java 21 / Spring Boot 4.0.5 stats</mat-option>
-            <mat-option value="triggerNotification">triggerNotification &mdash; Publish alert to /topic/notification</mat-option>
-          </mat-select>
-        </mat-form-field>
-
-        @if (selectedRpcMethod === 'calculate') {
-          <div class="rpc-params-grid">
-            <mat-form-field appearance="outline">
-              <mat-label>a</mat-label>
-              <input matInput type="number" [(ngModel)]="calcA" />
+        @if (authService.isAdmin()) {
+          <div class="push-notification-row">
+            <mat-form-field appearance="outline" class="notif-title-field">
+              <mat-label>Notification Title</mat-label>
+              <input matInput [(ngModel)]="notificationTitle" placeholder="Admin Broadcast" />
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Operation</mat-label>
-              <mat-select [(ngModel)]="calcOperation">
-                <mat-option value="add">add (+)</mat-option>
-                <mat-option value="subtract">subtract (&minus;)</mat-option>
-                <mat-option value="multiply">multiply (&times;)</mat-option>
-                <mat-option value="divide">divide (&divide;)</mat-option>
-              </mat-select>
+            <mat-form-field appearance="outline" class="notif-message-field">
+              <mat-label>Push Notification Message</mat-label>
+              <input
+                matInput
+                [(ngModel)]="notificationMessage"
+                placeholder="Write an alert to push to all connected users..."
+                (keyup.enter)="pushNotification()"
+              />
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>b</mat-label>
-              <input matInput type="number" [(ngModel)]="calcB" />
-            </mat-form-field>
+            <button
+              mat-flat-button
+              color="primary"
+              class="push-notif-btn"
+              [disabled]="connectionState() !== 'connected' || !notificationMessage.trim()"
+              (click)="pushNotification()"
+            >
+              <mat-icon>campaign</mat-icon>
+              Push Notification
+            </button>
+          </div>
+          <mat-divider class="section-divider"></mat-divider>
+        } @else {
+          <div class="readonly-notice">
+            <mat-icon>visibility</mat-icon>
+            <span>Signed in as <strong>user</strong>: you receive all notifications on <code>/topic/notification</code> in real time, but pushing notifications requires the <strong>admin</strong> role.</span>
           </div>
         }
 
-        @if (selectedRpcMethod === 'echo') {
-          <mat-form-field appearance="outline" class="full-width">
-            <mat-label>Text parameter</mat-label>
-            <input matInput [(ngModel)]="echoText" placeholder="Enter text to echo" />
-          </mat-form-field>
-        }
-
-        <div class="actions-row">
-          <button
-            mat-flat-button
-            color="primary"
-            [disabled]="connectionState() !== 'connected' || rpcBusy()"
-            (click)="invokeRpc()"
-          >
-            @if (rpcBusy()) {
-              <mat-spinner diameter="18" class="inline-spinner"></mat-spinner>
-            } @else {
-              <mat-icon>play_arrow</mat-icon>
-            }
-            Invoke RPC
-          </button>
-        </div>
-
-        <mat-divider class="section-divider"></mat-divider>
-
-        <div class="feed-container">
-          @if (rpcLogs().length === 0) {
-            <div class="empty-state">
-              <mat-icon>code</mat-icon>
-              <span>Invoke an RPC method to inspect correlated request/response payloads and latency.</span>
-            </div>
-          } @else {
-            @for (entry of rpcLogs(); track entry.id + '-' + $index) {
-              <div class="rpc-entry" [class.rpc-error]="entry.errorMessage || entry.response?.error">
-                <div class="rpc-entry-header">
-                  <strong>{{ entry.method }}()</strong>
-                  <span class="rpc-meta">
-                    {{ entry.durationMs }} ms &bull; {{ entry.timestamp }}
-                  </span>
+        @if (notifications().length === 0) {
+          <div class="empty-state compact">
+            <mat-icon>notifications_none</mat-icon>
+            <span>Waiting for the next 5-minute scheduled alert or admin notification on <code>/topic/notification</code>.</span>
+          </div>
+        } @else {
+          <div class="notifications-list">
+            @for (item of notifications(); track item.id) {
+              <div class="notification-row">
+                <mat-icon class="notif-row-icon">alarm</mat-icon>
+                <div class="notif-row-content">
+                  <div class="notif-row-title">
+                    <strong>{{ item.title }}</strong>
+                    <span class="source-tag">{{ item.source }}</span>
+                  </div>
+                  <div>{{ item.message }}</div>
                 </div>
-                <pre class="json-block">{{ entry.errorMessage ? entry.errorMessage : formatJson(entry.response) }}</pre>
+                <span class="timestamp">{{ item.serverTime }}</span>
               </div>
             }
-          }
-        </div>
+          </div>
+        }
       </mat-card-content>
     </mat-card>
-  </div>
-
-  <!-- Bottom Full-Width Card: Scheduled /topic/notification History -->
-  <mat-card appearance="outlined" class="panel-card notifications-card">
-    <mat-card-header>
-      <mat-icon mat-card-avatar class="card-avatar alert-avatar">schedule_send</mat-icon>
-      <mat-card-title>Scheduled Alert Notifications (<code>/topic/notification</code>)</mat-card-title>
-      <mat-card-subtitle>
-        Backend publishes the current server time every <strong>5 minutes</strong> via <code>&#64;Scheduled</code> and displays an alert notification here.
-      </mat-card-subtitle>
-      <span class="spacer"></span>
-      <button
-        mat-stroked-button
-        color="primary"
-        [disabled]="connectionState() !== 'connected' || rpcBusy()"
-        (click)="invokeRpc('triggerNotification')"
-      >
-        <mat-icon>notifications_active</mat-icon>
-        Trigger Alert Now (via RPC)
-      </button>
-    </mat-card-header>
-
-    <mat-card-content class="card-body">
-      @if (notifications().length === 0) {
-        <div class="empty-state compact">
-          <mat-icon>notifications_none</mat-icon>
-          <span>Waiting for the next 5-minute scheduled alert on <code>/topic/notification</code> (or click "Trigger Alert Now" to test immediately).</span>
-        </div>
-      } @else {
-        <div class="notifications-list">
-          @for (item of notifications(); track item.id) {
-            <div class="notification-row">
-              <mat-icon class="notif-row-icon">alarm</mat-icon>
-              <div class="notif-row-content">
-                <div class="notif-row-title">
-                  <strong>{{ item.title }}</strong>
-                  <span class="source-tag">{{ item.source }}</span>
-                </div>
-                <div>{{ item.message }}</div>
-              </div>
-              <span class="timestamp">{{ item.serverTime }}</span>
-            </div>
-          }
-        </div>
-      }
-    </mat-card-content>
-  </mat-card>
-</main>
+  </main>
+}

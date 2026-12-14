@@ -55,4 +55,29 @@ public class NotificationScheduler {
         log.info("Published notification [{}] to {}: {}", source, NOTIFICATION_TOPIC, formattedTime);
         return notification;
     }
+
+    public NotificationMessage publishCustomNotification(String title, String message, String source) {
+        ZonedDateTime now = ZonedDateTime.now();
+        String formattedTime = now.format(DISPLAY_TIME_FORMAT);
+        String isoTime = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+
+        String resolvedTitle = (title == null || title.isBlank()) ? "Admin Notification" : title.trim();
+        String resolvedMessage = (message == null || message.isBlank())
+                ? "Notification pushed at " + formattedTime
+                : message.trim();
+
+        NotificationMessage notification = new NotificationMessage(
+                UUID.randomUUID().toString(),
+                resolvedTitle,
+                resolvedMessage,
+                formattedTime,
+                isoTime,
+                source
+        );
+
+        statsRegistry.incrementNotifications();
+        messagingTemplate.convertAndSend(NOTIFICATION_TOPIC, notification);
+        log.info("Published custom notification [{}] to {}: {}", source, NOTIFICATION_TOPIC, resolvedMessage);
+        return notification;
+    }
 }

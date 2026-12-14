@@ -4,6 +4,7 @@ import com.example.antigravity.model.NotificationMessage;
 import com.example.antigravity.model.RpcRequest;
 import com.example.antigravity.model.RpcResponse;
 import org.springframework.boot.SpringBootVersion;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -19,6 +20,7 @@ public class RpcDispatcherService {
     private static final int ERROR_INVALID_REQUEST = -32600;
     private static final int ERROR_METHOD_NOT_FOUND = -32601;
     private static final int ERROR_INVALID_PARAMS = -32602;
+    public static final int ERROR_FORBIDDEN = -32003;
 
     private final StatsRegistry statsRegistry;
     private final NotificationScheduler notificationScheduler;
@@ -28,9 +30,19 @@ public class RpcDispatcherService {
         this.notificationScheduler = notificationScheduler;
     }
 
-    public RpcResponse dispatch(RpcRequest request) {
+    public RpcResponse dispatch(RpcRequest request, Authentication authentication) {
         if (request == null || request.method() == null || request.method().isBlank()) {
             return RpcResponse.failure(request != null ? request.id() : null, ERROR_INVALID_REQUEST, "RPC method must not be blank");
+        }
+
+        boolean isAdmin = isAdmin(authentication);
+        if (!isAdmin && !"echo".equals(request.method())) {
+            return RpcResponse.failure(
+                    request.id(),
+                    ERROR_FORBIDDEN,
+                    "Forbidden: only role 'admin' can execute RPC method '" + request.method()
+                            + "'. Role 'user' is only permitted to execute 'echo'."
+            );
         }
 
         statsRegistry.incrementRpcCalls();
@@ -48,6 +60,11 @@ public class RpcDispatcherService {
                     "Unknown RPC method: " + request.method()
             );
         };
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 
     private RpcResponse handleGetServerTime(String id) {

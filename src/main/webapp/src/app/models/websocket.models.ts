@@ -12,6 +12,7 @@ export interface NotificationMessage {
   serverTime: string;
   isoTimestamp: string;
   source: string;
+  severity?: 'warning' | 'success' | 'error';
 }
 
 export interface RpcRequest {
